@@ -65,7 +65,7 @@ export default function Contact() {
         message: formData.get("message")?.toString() || "",
       };
 
-      const response = await fetch("http://localhost:5000/api/contact", {
+      const response = await fetch("https://ahsam-portfolio-2026.onrender.com/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
