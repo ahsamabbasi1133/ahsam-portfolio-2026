@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 
 dotenv.config();
 
@@ -12,6 +12,8 @@ const rateLimitMap = new Map();
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
@@ -56,34 +58,21 @@ app.post('/api/contact', rateLimit, async (req, res) => {
     return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
   }
 
-  const mailUser = process.env.MAIL_USER;
-  const mailPass = process.env.MAIL_PASS;
-  const mailTo = process.env.MAIL_TO || mailUser;
+  const mailTo = process.env.MAIL_TO;
 
-  if (!mailUser || !mailPass || mailUser.includes('your_') || mailPass.includes('your_')) {
+  if (!process.env.RESEND_API_KEY || !mailTo) {
     return res.status(500).json({
       success: false,
-      message: 'Email service is not configured yet. Please add your Gmail app password in the environment file.',
+      message: 'Email service is not configured yet.',
     });
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host: process.env.MAIL_HOST || 'smtp.gmail.com',
-      port: Number(process.env.MAIL_PORT || 587),
-      secure: false,
-      auth: {
-        user: mailUser,
-        pass: mailPass,
-      },
-    });
-
-    await transporter.sendMail({
-      from: `"${safeName}" <${mailUser}>`,
-      replyTo: safeEmail,
+    const { error } = await resend.emails.send({
+      from: 'Portfolio Contact <onboarding@resend.dev>',
       to: mailTo,
+      replyTo: safeEmail,
       subject: `Portfolio Contact: ${safeSubject}`,
-      text: `Name: ${safeName}\nEmail: ${safeEmail}\n\nMessage:\n${safeMessage}`,
       html: `
         <h3>New message from your portfolio</h3>
         <p><strong>Name:</strong> ${safeName}</p>
@@ -94,10 +83,15 @@ app.post('/api/contact', rateLimit, async (req, res) => {
       `,
     });
 
+    if (error) {
+      console.error('Resend error:', error);
+      return res.status(500).json({ success: false, message: 'Failed to send email.' });
+    }
+
     res.json({ success: true, message: 'Message sent successfully.' });
   } catch (error) {
     console.error('Email send failed:', error);
-    res.status(500).json({ success: false, message: 'Failed to send email. Check your Gmail app password and settings.' });
+    res.status(500).json({ success: false, message: 'Failed to send email. Please try again later.' });
   }
 });
 
